@@ -1,10 +1,10 @@
-import { CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Eye, Lock, Pencil, Play, Plus, Trash2, XCircle } from 'lucide-react';
+import { CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Eye, Lock, Pencil, Play, Plus, Trash2, Trophy, XCircle } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useData } from '../context/DataContext';
 import { useUI } from '../context/UIContext';
-import { planKey, type DraftForm, type Workout, type WorkoutType } from '../data/types';
+import { planKey, type DraftForm, type Race, type Workout, type WorkoutType } from '../data/types';
 import { simLabel } from '../data/stations';
-import { runs, sessionLoad } from '../lib/analytics';
+import { raceTypeLabel, runs, sessionLoad } from '../lib/analytics';
 import { addDays, diffDays, fmtShort, startOfWeek, WEEKDAYS, WEEKDAYS_SHORT } from '../lib/dates';
 import { fmtDuration, fmtTime } from '../lib/format';
 import { fromPlanForm } from '../lib/planWorkouts';
@@ -31,7 +31,13 @@ const WEEKS_AHEAD = 4;
  * plan ahead, or fill in workouts on past days.
  */
 export function WeeklyPlanner({ className = '' }: { className?: string }) {
-  const { workouts, today, plan, readOnly, planDetails } = useData();
+  const { workouts, today, plan, readOnly, planDetails, goals } = useData();
+  // Race day: the race is the day's workout.
+  const racesByDate = useMemo(() => {
+    const m = new Map<string, Race[]>();
+    goals.races.forEach((r) => m.set(r.date, [...(m.get(r.date) ?? []), r]));
+    return m;
+  }, [goals.races]);
   const thisWeek = startOfWeek(today);
   const [weekStart, setWeekStart] = useState(thisWeek);
   const [selected, setSelected] = useState<string | null>(null);
@@ -85,7 +91,8 @@ export function WeeklyPlanner({ className = '' }: { className?: string }) {
           const past = d < today;
           const isToday = d === today;
           // A planned Recovery day without exercises is a rest day, not a missed workout.
-          const status = done.length ? 'done' : past ? (planned.some((t) => t !== 'Recovery') ? 'missed' : 'rest') : planned.length ? 'planned' : 'empty';
+          const dayRaces = racesByDate.get(d) ?? [];
+          const status = done.length ? 'done' : dayRaces.length ? 'race' : past ? (planned.some((t) => t !== 'Recovery') ? 'missed' : 'rest') : planned.length ? 'planned' : 'empty';
           return (
             <button
               key={d}
@@ -101,6 +108,13 @@ export function WeeklyPlanner({ className = '' }: { className?: string }) {
                 </span>
               </div>
               <div className="min-w-0 flex-1 sm:mt-2">
+                {dayRaces.map((r) => (
+                  <p key={r.id} className="mb-1 flex items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
+                    <Trophy size={11} className="shrink-0" />
+                    <span className="truncate">{r.name}</span>
+                    {r.result?.totalSec ? <span className="shrink-0 font-normal">· {fmtTime(r.result.totalSec)}</span> : null}
+                  </p>
+                ))}
                 {/* Planned workouts still to do; once one is done, its ✓ line below is enough. */}
                 {planned.some((t) => !done.some((w) => w.type === t)) && (
                   <div className="mb-0.5 flex flex-wrap gap-1">
@@ -127,6 +141,7 @@ export function WeeklyPlanner({ className = '' }: { className?: string }) {
               </div>
               <span className="shrink-0 text-[11px] font-medium sm:mt-auto sm:pt-2">
                 {status === 'done' && <span className="inline-flex items-center gap-1 text-emerald-600"><CheckCircle2 size={12} /> Done</span>}
+                {status === 'race' && <span className="inline-flex items-center gap-1 text-amber-700"><Trophy size={12} /> Race day</span>}
                 {status === 'missed' && <span className="inline-flex items-center gap-1 text-slate-500"><XCircle size={12} /> Missed</span>}
                 {status === 'planned' && <span className="inline-flex items-center gap-1 text-blue-600"><Check size={12} /> Planned</span>}
                 {status === 'empty' && !readOnly && <span className="inline-flex items-center gap-1 text-blue-600"><Plus size={12} /> Plan</span>}
@@ -138,7 +153,7 @@ export function WeeklyPlanner({ className = '' }: { className?: string }) {
 
       <WeekSummary days={days} byDate={byDate} />
 
-      {selected && <DayModal date={selected} workouts={byDate.get(selected) ?? []} onClose={() => setSelected(null)} />}
+      {selected && <DayModal date={selected} workouts={byDate.get(selected) ?? []} races={racesByDate.get(selected) ?? []} onClose={() => setSelected(null)} />}
     </Card>
   );
 }
@@ -146,8 +161,9 @@ export function WeeklyPlanner({ className = '' }: { className?: string }) {
 /** What the day window shows: the day itself, a planned workout, or a logged one. */
 type DayView = { kind: 'day' } | { kind: 'plan'; type: WorkoutType } | { kind: 'workout'; id: string };
 
-function DayModal({ date, workouts, onClose }: { date: string; workouts: Workout[]; onClose: () => void }) {
-  const { plan, setDayPlan, today, readOnly, planDetails, drafts } = useData();
+function DayModal({ date, workouts, races, onClose }: { date: string; workouts: Workout[]; races: Race[]; onClose: () => void }) {
+  const { plan, setDayPlan, today, readOnly, planDetails, drafts, goals } = useData();
+  const { openProfile } = useUI();
   const [view, setView] = useState<DayView>({ kind: 'day' });
   const planned = plan[date] ?? [];
   // Every day can be changed, so past training can be filled in later.
@@ -169,9 +185,33 @@ function DayModal({ date, workouts, onClose }: { date: string; workouts: Workout
   return (
     <Modal open onClose={onClose} title={title}>
       <div className="space-y-5">
+        {races.length > 0 && (
+          <section className="space-y-2">
+            <h4 className="text-sm font-semibold text-slate-800">Race day</h4>
+            {races.map((r) => (
+              <div key={r.id} className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+                <div className="flex items-center gap-2">
+                  <Trophy size={16} className="shrink-0 text-amber-600" />
+                  <span className="min-w-0 flex-1 text-sm font-semibold text-slate-900">
+                    {r.name}
+                    <span className="block text-xs font-normal text-slate-600">
+                      {raceTypeLabel(r, goals.athleteSex)}
+                      {r.result?.totalSec ? ` · finished in ${fmtTime(r.result.totalSec)}` : date < today ? ' · add your result' : date === today ? ' · today is the workout. Good luck!' : ''}
+                    </span>
+                  </span>
+                </div>
+                <div className="mt-2 flex justify-end">
+                  <button className="btn-ghost py-1.5 text-xs" onClick={() => { onClose(); openProfile({ raceId: r.id }); }}>
+                    <Eye size={14} /> {date < today && !r.result?.totalSec && !readOnly ? 'Add result' : 'View race'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
         <section>
           <div className="mb-2 flex items-center justify-between">
-            <h4 className="text-sm font-semibold text-slate-800">Choose a workout</h4>
+            <h4 className="text-sm font-semibold text-slate-800">{races.length ? 'Other workouts' : 'Choose a workout'}</h4>
             {editable ? (
               planned.length > 0 && <button className="text-xs font-medium text-slate-500 hover:text-rose-600" onClick={() => setDayPlan(date, [])}>Clear</button>
             ) : (
