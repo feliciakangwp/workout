@@ -52,12 +52,24 @@ export function raceTypeLabel(race: Race, sex: Sex) {
 /** "with Fiona" / "with Fiona, Jordan" for races with tagged teammates. */
 export const teamLabel = (race: Race) => (race.teammates?.length ? `with ${race.teammates.map((t) => t.displayName).join(', ')}` : '');
 
-export const upcomingRaces = (goals: Goals, today: string) =>
-  [...goals.races].filter((r) => r.date >= today).sort((a, b) => (a.date < b.date ? -1 : 1));
+/** A race with a finish time or any splits entered. */
+export const hasResult = (race: Pick<Race, 'result'>) => !!(race.result && (race.result.totalSec || race.result.splits.some((x) => x.runSec || x.stationSec)));
 
-/** Races whose date has passed, most recent first. */
+/** Done: its date has passed, or it's today and the result is already in. */
+export const isRaceDone = (race: Race, today: string) => race.date < today || (race.date === today && hasResult(race));
+
+export const upcomingRaces = (goals: Goals, today: string) =>
+  [...goals.races].filter((r) => r.date >= today && !isRaceDone(r, today)).sort((a, b) => (a.date < b.date ? -1 : 1));
+
+/** Races that are done, most recent first. */
 export const completedRaces = (goals: Goals, today: string) =>
-  [...goals.races].filter((r) => r.date < today).sort((a, b) => (a.date < b.date ? 1 : -1));
+  [...goals.races].filter((r) => isRaceDone(r, today)).sort((a, b) => (a.date < b.date ? 1 : -1));
+
+/** Today's races still waiting for a result. */
+export const raceDayRaces = (goals: Goals, today: string) => goals.races.filter((r) => r.date === today && !hasResult(r));
+
+/** Finished races with no result entered yet, most recent first. */
+export const racesAwaitingResult = (goals: Goals, today: string) => completedRaces(goals, today).filter((r) => !hasResult(r));
 
 export interface RaceSegment {
   station: StationId;

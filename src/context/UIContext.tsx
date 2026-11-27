@@ -20,7 +20,7 @@ interface UIContextValue {
   notify: (message: string) => void;
 }
 
-export type ProfileTarget = { addRace: 'upcoming' | 'past' } | { raceId: string };
+export type ProfileTarget = { addRace: 'upcoming' | 'past' } | { raceId: string; result?: boolean };
 
 const UIContext = createContext<UIContextValue | null>(null);
 

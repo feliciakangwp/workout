@@ -5,7 +5,7 @@ import { useData } from '../context/DataContext';
 import { useUI } from '../context/UIContext';
 import { STATION_BY_ID } from '../data/stations';
 import type { Race } from '../data/types';
-import { RACE_KIND_LABEL, compareRaces, isHyrox, raceKind, legName, resultStations, completedRaces, previousRace, raceTypeLabel, resultTotals, teamLabel, type SegmentDelta } from '../lib/analytics';
+import { RACE_KIND_LABEL, compareRaces, isHyrox, raceKind, legName, resultStations, completedRaces, previousRace, racesAwaitingResult, raceTypeLabel, resultTotals, teamLabel, type SegmentDelta } from '../lib/analytics';
 import { fmtLong, fmtShort } from '../lib/dates';
 import { fmtTime } from '../lib/format';
 import { AXIS } from '../lib/theme';
@@ -38,6 +38,7 @@ export function RaceAnalysis() {
   const { goals, today, readOnly } = useData();
   const { openProfile } = useUI();
   const races = completedRaces(goals, today);
+  const awaiting = racesAwaitingResult(goals, today);
   const [raceId, setRaceId] = useState<string | null>(null);
   const race = races.find((r) => r.id === raceId) ?? races[0];
   /** Race picked to compare with, per race ('none' = no comparison); unset = the previous race of the same type. */
@@ -54,7 +55,9 @@ export function RaceAnalysis() {
       subtitle="What improved and what slowed compared with your previous race, or one you choose"
       action={!readOnly && <button className="btn-ghost px-2.5 py-1.5 text-xs" onClick={() => openProfile({ addRace: 'past' })}><Plus size={14} /> Add past race</button>}
       summary={
-        races.length ? (
+        awaiting.length && !readOnly ? (
+          <AwaitingResults races={awaiting} />
+        ) : races.length ? (
           <p className="text-sm text-slate-700">
             <b className="font-semibold text-slate-900">{races.length} completed race{races.length === 1 ? '' : 's'}</b>
             <span className="text-slate-500"> · latest {races[0].name}{resultTotals(races[0]).totalSec ? ` in ${fmtTime(resultTotals(races[0]).totalSec!)}` : ''} ({fmtShort(races[0].date)} {races[0].date.slice(0, 4)})</span>
@@ -65,6 +68,7 @@ export function RaceAnalysis() {
       }
     >
       <div className="space-y-5 p-4 sm:p-5">
+        {awaiting.length > 0 && !readOnly && <AwaitingResults races={awaiting} />}
         {!race ? (
           <div className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
             <p>Completed races appear here once their date has passed.</p>
@@ -111,6 +115,23 @@ export function RaceAnalysis() {
         )}
       </div>
     </CollapsibleCard>
+  );
+}
+
+/** Finished races without a result: a tag per race (name and date) asking for it. */
+function AwaitingResults({ races }: { races: Race[] }) {
+  const { openProfile } = useUI();
+  return (
+    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+      <p className="text-sm font-medium text-amber-900">Add your result{races.length === 1 ? '' : 's'} to see the race analysis</p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {races.map((r) => (
+          <button key={r.id} onClick={(e) => { e.stopPropagation(); openProfile({ raceId: r.id, result: true }); }} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-300 hover:bg-amber-100">
+            <Trophy size={12} /> {r.name} · {fmtShort(r.date)} {r.date.slice(0, 4)} <span className="font-semibold">· Add result</span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 

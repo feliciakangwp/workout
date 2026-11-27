@@ -196,13 +196,13 @@ function DayModal({ date, workouts, races, onClose }: { date: string; workouts: 
                     {r.name}
                     <span className="block text-xs font-normal text-slate-600">
                       {raceTypeLabel(r, goals.athleteSex)}
-                      {r.result?.totalSec ? ` · finished in ${fmtTime(r.result.totalSec)}` : date < today ? ' · add your result' : date === today ? ' · today is the workout. Good luck!' : ''}
+                      {r.result?.totalSec ? ` · finished in ${fmtTime(r.result.totalSec)}` : date < today ? ' · add your result' : date === today ? ' · great job on finishing your race!' : ''}
                     </span>
                   </span>
                 </div>
                 <div className="mt-2 flex justify-end">
-                  <button className="btn-ghost py-1.5 text-xs" onClick={() => { onClose(); openProfile({ raceId: r.id }); }}>
-                    <Eye size={14} /> {date < today && !r.result?.totalSec && !readOnly ? 'Add result' : 'View race'}
+                  <button className="btn-ghost py-1.5 text-xs" onClick={() => { onClose(); openProfile({ raceId: r.id, result: date <= today && !r.result?.totalSec }); }}>
+                    <Eye size={14} /> {date <= today && !r.result?.totalSec && !readOnly ? 'Add result' : 'View race'}
                   </button>
                 </div>
               </div>

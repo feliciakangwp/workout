@@ -1,4 +1,4 @@
-import { CalendarClock, Flag, Footprints, Pencil, Plus, Users } from 'lucide-react';
+import { CalendarClock, Flag, Footprints, Pencil, Plus, Trophy, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useData } from '../context/DataContext';
 import { useUI } from '../context/UIContext';
@@ -92,10 +92,14 @@ export function RacePlan() {
                 <span className="block truncate text-sm font-medium text-slate-900">{r.name}</span>
                 <span className="block truncate text-xs text-slate-500">{raceTypeLabel(r, sex)} · {fmtLong(r.date)}</span>
               </span>
-              <span className="shrink-0 text-right">
-                <span className="block text-lg font-semibold leading-none text-blue-700">{Math.max(0, diffDays(r.date, today))}</span>
-                <span className="text-[11px] text-slate-500">days to go</span>
-              </span>
+              {r.date === today ? (
+                !readOnly && <button className="btn-primary h-8 shrink-0 bg-amber-500 px-2.5 text-xs hover:bg-amber-600" onClick={(e) => { e.stopPropagation(); openProfile({ raceId: r.id, result: true }); }}><Trophy size={13} /> Add result</button>
+              ) : (
+                <span className="shrink-0 text-right">
+                  <span className="block text-lg font-semibold leading-none text-blue-700">{Math.max(0, diffDays(r.date, today))}</span>
+                  <span className="text-[11px] text-slate-500">days to go</span>
+                </span>
+              )}
             </li>
           ))}
         </ul>
@@ -103,6 +107,7 @@ export function RacePlan() {
     >
       <div className="space-y-5 p-4 sm:p-5">
         <RaceTabs races={races} race={race} onChange={setRaceId} />
+        {race.date === today && <RaceDayPrompt race={race} />}
 
         <div className="flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 p-3 sm:p-4">
           <div className="min-w-0 basis-full sm:basis-auto sm:flex-1">
@@ -280,5 +285,26 @@ export function RaceFocusStrip({ onSelect }: { onSelect: (m: MuscleGroup) => voi
         {fullBody ? 'Full race — every muscle group is a focus.' : 'Relay — focus on the muscle groups your legs use. Dark blue = primary (shown in bold below while your only upcoming races are relays), light blue = secondary.'} Red chips are below their training target.
       </p>
     </Card>
+  );
+}
+
+/** Race day: congratulate and ask for the result, which moves the race to Completed races. */
+export function RaceDayPrompt({ race, compact }: { race: Race; compact?: boolean }) {
+  const { readOnly } = useData();
+  const { openProfile } = useUI();
+  return (
+    <div className={`flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 ${compact ? 'px-3 py-2.5 sm:px-4' : 'p-3 sm:p-4'}`}>
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-500 text-white"><Trophy size={15} /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[11px] font-semibold uppercase tracking-wide text-amber-700">Race day · {race.name}</span>
+        <span className="block text-sm font-medium text-slate-900">Great job on finishing your race! 🎉</span>
+        {!compact && <span className="block text-xs text-slate-600">Add your result: the race then moves to Completed races for the analysis.</span>}
+      </span>
+      {!readOnly && (
+        <button className="btn-primary h-9 shrink-0 bg-amber-500 px-3 text-xs hover:bg-amber-600" onClick={() => openProfile({ raceId: race.id, result: true })}>
+          Add result
+        </button>
+      )}
+    </div>
   );
 }

@@ -5,7 +5,7 @@ import { STATIONS } from '../data/stations';
 import { OTHER_LEG, type Profile, type Race, type RaceFormat, type RaceKind, type RaceResult, type RedlineDivision, type Sex, type StationId, type WeightCategory } from '../data/types';
 import { REDLINE_LEVELS } from '../data/redline';
 import { useAuth } from '../context/AuthContext';
-import { RACE_KIND_LABEL, RUN_DISTANCES, isHyrox, legName, raceKind, raceSummary, raceTypeLabel, redlineFor, resultStations } from '../lib/analytics';
+import { RACE_KIND_LABEL, RUN_DISTANCES, hasResult, isHyrox, legName, raceKind, raceSummary, raceTypeLabel, redlineFor, resultStations } from '../lib/analytics';
 import { addDays, diffDays, fmtLong } from '../lib/dates';
 import { fmtRange, fmtTime, parseTime } from '../lib/format';
 import { Modal, Segmented } from './ui';
@@ -95,6 +95,8 @@ export function AthleteProfileModal({ open, target, onClose }: { open: boolean; 
 
   /** Race to scroll to and highlight: a new one, or the one being edited. */
   const [focusId, setFocusId] = useState<string | null>(null);
+  /** Jump straight to the result fields (from the race-day banner or an "add result" prompt). */
+  const [focusResult, setFocusResult] = useState(false);
 
   // Start from the saved profile each time the editor opens.
   useEffect(() => {
@@ -107,6 +109,7 @@ export function AthleteProfileModal({ open, target, onClose }: { open: boolean; 
       list.push(race);
       focus = race.id;
     } else if (target) focus = target.raceId;
+    setFocusResult(!!(target && 'raceId' in target && target.result));
     setRaces(list);
     setResults(Object.fromEntries(list.map((r) => [r.id, toInputs(r.result)])));
     setFocusId(focus);
@@ -118,6 +121,12 @@ export function AthleteProfileModal({ open, target, onClose }: { open: boolean; 
   useEffect(() => {
     if (!open || !focusId) return;
     const t = setTimeout(() => {
+      const time = focusResult ? (document.getElementById(`rt-${focusId}`) as HTMLInputElement | null) : null;
+      if (time) {
+        time.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        time.focus({ preventScroll: true });
+        return;
+      }
       const input = document.getElementById(`rn-${focusId}`) as HTMLInputElement | null;
       input?.closest('.rounded-xl')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       if (input && !input.value) input.focus({ preventScroll: true });
@@ -128,8 +137,10 @@ export function AthleteProfileModal({ open, target, onClose }: { open: boolean; 
   const update = (id: string, patch: Partial<Race>) => setRaces((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   const updateResult = (id: string, patch: Partial<ResultInputs>) => setResults((rs) => ({ ...rs, [id]: { ...(rs[id] ?? toInputs()), ...patch } }));
 
-  const upcoming = races.filter((r) => !r.date || r.date >= today).sort((a, b) => (a.date < b.date ? -1 : 1));
-  const completed = races.filter((r) => r.date && r.date < today).sort((a, b) => (a.date < b.date ? 1 : -1));
+  // Race day: the race stays under Upcoming (ready for its result) until a result is saved.
+  const isDone = (r: Race) => !!r.date && (r.date < today || (r.date === today && hasResult(r)));
+  const upcoming = races.filter((r) => !isDone(r)).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const completed = races.filter(isDone).sort((a, b) => (a.date < b.date ? 1 : -1));
 
   const save = () => {
     const errs: string[] = [];
@@ -145,7 +156,7 @@ export function AthleteProfileModal({ open, target, onClose }: { open: boolean; 
       if (r.format === 'relay' && team > 3) errs.push(`${n}: a relay team has up to 3 teammates besides you.`);
       const race: Race = { ...r, name: r.name.trim(), result: undefined, ...kindFields(r, sex) };
       const inp = results[r.id];
-      if (r.date >= today || !inp) return race;
+      if (r.date > today || !inp) return race;
       if (kind !== 'hyrox') {
         // Redline, running and other races: the finish time only.
         const totalSec = inp.total.trim() ? parse(inp.total) : undefined;
@@ -262,13 +273,14 @@ export function AthleteProfileModal({ open, target, onClose }: { open: boolean; 
           <b className="font-semibold">{raceTypeLabel(r, sex)}</b>
           {isHyrox(r) && <> · {summary.runKm} km running · {summary.stations} station{summary.stations === 1 ? '' : 's'}</>}
           {raceKind(r) === 'redline' && <> · {summary.stations} stations</>}
-          {r.date ? (days >= 0 ? ` · ${days} days to go` : ` · raced ${fmtLong(r.date)}`) : ''}
+          {r.date ? (days > 0 ? ` · ${days} day${days === 1 ? '' : 's'} to go` : days === 0 ? ' · race day today' : ` · raced ${fmtLong(r.date)}`) : ''}
           {!done && summary.note && <span className="block text-blue-700/80">{summary.note}</span>}
           {!done && raceKind(r) === 'marathon' && <RunEstimateHint race={r} />}
         </p>
 
-        {done && !isHyrox(r) && <FinishTimeField race={r} value={results[r.id]?.total ?? ''} onChange={(total) => updateResult(r.id, { total })} />}
-        {done && isHyrox(r) && <ResultFields race={r} me={athlete} inputs={results[r.id] ?? toInputs()} onChange={(patch) => updateResult(r.id, patch)} />}
+        {!done && r.date === today && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">Great job on finishing your race! Add your result below; once saved, the race moves to Completed races.</p>}
+        {(done || r.date === today) && !isHyrox(r) && <FinishTimeField race={r} value={results[r.id]?.total ?? ''} onChange={(total) => updateResult(r.id, { total })} />}
+        {(done || r.date === today) && isHyrox(r) && <ResultFields race={r} me={athlete} inputs={results[r.id] ?? toInputs()} onChange={(patch) => updateResult(r.id, patch)} />}
       </div>
     );
   };
@@ -323,7 +335,7 @@ export function AthleteProfileModal({ open, target, onClose }: { open: boolean; 
             <Plus size={14} /> Add past race
           </button>
         </div>
-        <p className="mb-2 mt-1 text-xs text-slate-500">Races move here automatically once their date has passed. Add past races with their date and finish time to see the race analysis on the Race page.</p>
+        <p className="mb-2 mt-1 text-xs text-slate-500">Races move here once their result is saved, or automatically the day after. Add past races with their date and finish time to see the race analysis on the Race page.</p>
         {completed.length === 0 && <p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">No completed races yet.</p>}
         <div className="space-y-3">{completed.map((r) => raceCard(r, races.indexOf(r), true))}</div>
       </section>

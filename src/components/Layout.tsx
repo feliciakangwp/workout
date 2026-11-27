@@ -14,7 +14,8 @@ import { useAuth } from '../context/AuthContext';
 import { useData, useHasSampleData } from '../context/DataContext';
 import { useFriendRequests } from '../context/FriendRequestsContext';
 import { useUI } from '../context/UIContext';
-import { raceTypeLabel, upcomingRaces } from '../lib/analytics';
+import { raceDayRaces, raceTypeLabel, upcomingRaces } from '../lib/analytics';
+import { RaceDayPrompt } from './RacePlan';
 
 export type PageId = 'overview' | 'muscles' | 'strength' | 'running' | 'hyrox' | 'log' | 'race3d' | 'body' | 'friends';
 
@@ -119,6 +120,15 @@ function AthleteCard() {
       )}
     </button>
   );
+}
+
+/** Race day: congratulations and a button to add the result, until it's in. */
+function RaceDayBar() {
+  const { goals, today, readOnly } = useData();
+  if (readOnly) return null;
+  const races = raceDayRaces(goals, today);
+  if (!races.length) return null;
+  return <div className="space-y-2">{races.map((r) => <RaceDayPrompt key={r.id} race={r} compact />)}</div>;
 }
 
 /** Today's planned workouts that haven't been started or logged yet. */
@@ -379,6 +389,7 @@ export function Layout({ page, onNavigate, children }: { page: PageId; onNavigat
           <AccountMenu onNavigate={onNavigate} />
         </header>
         <div className="mx-auto w-full max-w-[1400px] space-y-2 px-3 pb-2.5 empty:hidden sm:px-6">
+          <RaceDayBar />
           <TodayPlanBar />
           <OpenWorkoutsBar />
         </div>
