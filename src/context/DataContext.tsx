@@ -8,6 +8,7 @@ import { STATIONS } from '../data/stations';
 import { OTHER_LEG, planKey, type CustomExercise, type DraftForm, type Goals, type Profile, type Race, type SharedRace, type UserData, type WeekPlan, type WeighIn, type Workout, type WorkoutDraft, type WorkoutType } from '../data/types';
 import { newUserData } from '../lib/backend';
 import { sampleWeighIns, sortWeighIns } from '../lib/analytics/body';
+import { raceTrainingWorkouts } from '../lib/analytics/race';
 import { useAuth } from './AuthContext';
 
 interface DataContextValue {
@@ -19,6 +20,8 @@ interface DataContextValue {
   hasSampleData: boolean;
   /** Demonstration workouts plus the athlete's logged workouts. */
   workouts: Workout[];
+  /** Workouts plus races done (race day included), for muscle analysis only. */
+  muscleWorkouts: Workout[];
   goals: Goals;
   today: string;
   addWorkout: (w: Omit<Workout, 'id' | 'isSample'>) => Workout;
@@ -488,12 +491,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const value = useMemo<DataContextValue | null>(
     () =>
       data && sample
-        ? {
+        ? (() => {
+          const workouts = [...sample.workouts, ...data.added, ...fromPlan];
+          const goals = { ...data.goals, bodyWeight: latestWeight || data.goals.bodyWeight ? { ...data.goals.bodyWeight, currentKg: latestWeight ?? data.goals.bodyWeight?.currentKg } : undefined, races: [...data.goals.races, ...shared.map((x) => fromShared(x, athlete.id))] };
+          return {
             athlete,
             readOnly,
             hasSampleData: !!data.sample,
-            workouts: [...sample.workouts, ...data.added, ...fromPlan],
-            goals: { ...data.goals, bodyWeight: latestWeight || data.goals.bodyWeight ? { ...data.goals.bodyWeight, currentKg: latestWeight ?? data.goals.bodyWeight?.currentKg } : undefined, races: [...data.goals.races, ...shared.map((x) => fromShared(x, athlete.id))] },
+            workouts,
+            muscleWorkouts: [...workouts, ...raceTrainingWorkouts(goals, today)],
+            goals,
             today,
             addWorkout,
             removeWorkout,
@@ -517,7 +524,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
             removeWeighIn,
             updateWeighIn,
             confirmWeighIns,
-          }
+          };
+        })()
         : null,
     [data, sample, fromPlan, shared, today, athlete, readOnly, addWorkout, removeWorkout, updateWorkout, updateGoals, setDayPlan, setPlanDetail, saveDraft, deleteDraft, saveCustomExercises, renameCustomExercise, deleteCustomExercise, shareCustomExercise, addSharedExercise, weighIns, latestWeight, addWeighIn, removeWeighIn, updateWeighIn, confirmWeighIns],
   );

@@ -1,8 +1,8 @@
 import { EXERCISE_BY_NAME } from '../../data/exercises';
 import { MUSCLES } from '../../data/muscles';
-import { STATIONS, stationSpec, stationWeight } from '../../data/stations';
+import { STATIONS, stationLoadKg, stationSpec, stationWeight } from '../../data/stations';
 import { REDLINE_STATIONS, redlineConfig } from '../../data/redline';
-import type { Division, Goals, MuscleGroup, Profile, Race, RaceKind, Sex, StationId, Workout } from '../../data/types';
+import type { Division, ExerciseEntry, Goals, MuscleGroup, Profile, Race, RaceKind, Sex, StationId, Workout } from '../../data/types';
 import { avgPace, predictTime, runs } from './running';
 
 /** Relays always race at the athlete's open weights. */
@@ -122,6 +122,37 @@ export function raceSummary(race: Race, sex: Sex) {
           ? 'You run 1 km before each of your chosen stations.'
           : 'You complete every run and every station on your own.',
   };
+}
+
+/**
+ * Races done (race day included) as training for muscle analysis: a HYROX race credits the
+ * athlete's stations like a full sim (4 sets a station, half when shared with a doubles
+ * partner) and their runs; a running race credits its distance. Not real logged workouts:
+ * only muscle coverage uses them.
+ */
+export function raceTrainingWorkouts(goals: Goals, today: string): Workout[] {
+  const out: Workout[] = [];
+  for (const r of goals.races) {
+    if (!r.date || r.date > today) continue;
+    const kind = raceKind(r);
+    const base = { id: `race-${r.id}`, date: r.date, title: r.name, durationMin: r.result?.totalSec ? Math.round(r.result.totalSec / 60) : 90, intensity: 9, isSample: false };
+    if (kind === 'marathon' && r.distanceKm) {
+      out.push({ ...base, type: 'Running', exercises: [], run: { kind: 'Long', distanceKm: r.distanceKm, paceSecPerKm: r.result?.totalSec ? Math.round(r.result.totalSec / r.distanceKm) : 0 } });
+      continue;
+    }
+    if (kind !== 'hyrox') continue;
+    const division = raceDivision(r, goals.athleteSex);
+    const segs = raceSegments(r, goals.athleteSex).filter((x) => x.included);
+    const exercises: ExerciseEntry[] = segs.map((x) => {
+      const st = STATIONS.find((s) => s.id === x.station)!;
+      return st.unit === 'm'
+        ? { name: st.exercise, sets: 1, distanceM: st.amount * x.share, weightKg: stationLoadKg(st.id, division), creditSets: 4 * x.share }
+        : { name: st.exercise, sets: 1, reps: st.amount * x.share, weightKg: stationLoadKg(st.id, division), creditSets: 4 * x.share };
+    });
+    const runKm = segs.reduce((a, x) => a + x.runKm, 0);
+    out.push({ ...base, type: 'HYROX', exercises, run: runKm ? { kind: 'Compromised', distanceKm: runKm, paceSecPerKm: 0 } : undefined });
+  }
+  return out;
 }
 
 export type FocusLevel = 'primary' | 'secondary' | 'low';

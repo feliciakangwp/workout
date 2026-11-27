@@ -13,7 +13,7 @@ import { fmtPct } from '../lib/format';
 import { AXIS, GRID, SERIES } from '../lib/theme';
 
 export function MuscleAnalysis() {
-  const { workouts, today, goals } = useData();
+  const { muscleWorkouts: workouts, today, goals } = useData(); // race days count as training
   const [period, setPeriod] = useState<CoverageWindow>('4w');
   const coverage = useMemo(() => muscleCoverage(workouts, period, today), [workouts, period, today]);
   const lowest = [...coverage].sort((a, b) => a.pct - b.pct)[0]?.id ?? 'quadriceps';
@@ -29,7 +29,7 @@ export function MuscleAnalysis() {
     <div>
       <PageHeader
         title="Muscle Analysis"
-        subtitle="Coverage is calculated from logged sets: primary muscles get 1 set per set performed, secondary muscles 0.5, conditioning efforts half credit. Timed HYROX Engine work counts about a set per minute, station distance by its share of the station, big rep counts a set per 15 reps. Running adds half a set per km to quads, hamstrings and calves (a quarter to glutes); walks and stretches don't add sets."
+        subtitle="Coverage is calculated from logged sets: primary muscles get 1 set per set performed, secondary muscles 0.5, conditioning efforts half credit. Timed HYROX Engine work counts about a set per minute, station distance by its share of the station, big rep counts a set per 15 reps. Running adds half a set per km to quads, hamstrings and calves (a quarter to glutes); walks and stretches don't add sets. A HYROX race counts from race day like a full sim of your stations and runs (half the station work in doubles)."
         actions={
           <>
             <DemoBadge />
@@ -143,7 +143,7 @@ export function MuscleAnalysis() {
 }
 
 function MusclePanel({ muscle, relayFocus, className = '' }: { muscle: MuscleGroup; relayFocus: boolean; className?: string }) {
-  const { workouts, today } = useData();
+  const { muscleWorkouts: workouts, today } = useData();
   const d = useMemo(() => muscleDetail(workouts, muscle, today), [workouts, muscle, today]);
   const cov7 = muscleCoverage(workouts, '7d', today).find((c) => c.id === muscle)!;
   const cov4 = muscleCoverage(workouts, '4w', today).find((c) => c.id === muscle)!;

@@ -52,12 +52,12 @@ export function NoRaces() {
 
 /** Full race plan: race demands, the athlete's share and muscle focus. */
 export function RacePlan() {
-  const { goals, workouts, today, readOnly, athlete } = useData();
+  const { goals, muscleWorkouts, today, readOnly, athlete } = useData();
   const { openProfile } = useUI();
   const { races, race, setRaceId } = useRaceSelection();
   const [selected, setSelected] = useState<MuscleGroup | null>(null);
   const [hovered, setHovered] = useState<MuscleGroup | null>(null);
-  const coverage = useMemo(() => muscleCoverage(workouts, '4w', today), [workouts, today]);
+  const coverage = useMemo(() => muscleCoverage(muscleWorkouts, '4w', today), [muscleWorkouts, today]);
 
   if (!race) {
     return (
@@ -252,10 +252,10 @@ function Pill({ icon: Icon, value, label }: { icon: typeof Flag; value: string; 
 
 /** Compact race focus summary for the Muscle Analysis page. */
 export function RaceFocusStrip({ onSelect }: { onSelect: (m: MuscleGroup) => void }) {
-  const { goals, workouts, today } = useData();
+  const { goals, muscleWorkouts, today } = useData();
   // Muscle focus comes from the HYROX stations.
   const { races, race, setRaceId } = useRaceSelection(isHyrox);
-  const coverage = useMemo(() => muscleCoverage(workouts, '4w', today), [workouts, today]);
+  const coverage = useMemo(() => muscleCoverage(muscleWorkouts, '4w', today), [muscleWorkouts, today]);
   if (!race) return null;
   const focus = raceMuscleFocus(race, goals.athleteSex).filter((f) => f.level !== 'low');
   const fullBody = race.format !== 'relay';

@@ -13,8 +13,8 @@ import { fmtDuration, fmtPace, fmtPct, fmtTime, parseTime, pctChange } from '../
 import { AXIS, GRID, SERIES } from '../lib/theme';
 
 export function Overview({ onNavigate }: { onNavigate: (p: PageId) => void }) {
-  const { workouts, today } = useData();
-  const cmp = useMemo(() => weekComparison(workouts, today), [workouts, today]);
+  const { workouts, muscleWorkouts, today } = useData();
+  const cmp = useMemo(() => weekComparison(workouts, today, muscleWorkouts), [workouts, today, muscleWorkouts]);
   const { current: c, previous: p } = cmp;
   // Totals still adding up this week: only show the change once it's level with or past last week, or the week is over.
   const weekOver = cmp.daysElapsed === 7;
@@ -333,8 +333,8 @@ function TrainingTrends() {
 
 // ---------------------------------------------------------------------------
 function Insights({ onNavigate }: { onNavigate: (p: PageId) => void }) {
-  const { workouts, today } = useData();
-  const insights = useMemo(() => trainingInsights(workouts, today), [workouts, today]);
+  const { workouts, muscleWorkouts, today } = useData();
+  const insights = useMemo(() => trainingInsights(workouts, today, muscleWorkouts), [workouts, today, muscleWorkouts]);
   const meta = {
     improving: { icon: Sparkles, tone: 'text-emerald-600 bg-emerald-50', link: 'strength' as PageId, linkLabel: 'View strength' },
     attention: { icon: TriangleAlert, tone: 'text-amber-600 bg-amber-50', link: 'muscles' as PageId, linkLabel: 'View muscle analysis' },

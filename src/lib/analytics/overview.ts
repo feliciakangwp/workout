@@ -20,13 +20,14 @@ export interface PeriodStats {
 }
 
 /** This week so far (Mon → today) and all of last week (Mon → Sun). */
-export function weekComparison(workouts: Workout[], today = DEMO_TODAY) {
+/** `muscleWorkouts`: workouts plus races done, for the muscle figures. */
+export function weekComparison(workouts: Workout[], today = DEMO_TODAY, muscleWorkouts = workouts) {
   const thisFrom = startOfWeek(today);
   const lastFrom = addDays(thisFrom, -7);
   const lastTo = addDays(thisFrom, -1); // all of last week
   const stats = (from: string, to: string): PeriodStats => {
     const ws = workoutsBetween(workouts, from, to);
-    const coverage = muscleCoverage(workouts, '7d', to);
+    const coverage = muscleCoverage(muscleWorkouts, '7d', to);
     return {
       workouts: ws.length,
       minutes: ws.reduce((a, w) => a + w.durationMin, 0),
@@ -82,7 +83,7 @@ export interface Insight {
 }
 
 /** Rule-based prototype insights computed from the shared data. */
-export function trainingInsights(workouts: Workout[], today = DEMO_TODAY): Insight[] {
+export function trainingInsights(workouts: Workout[], today = DEMO_TODAY, muscleWorkouts = workouts): Insight[] {
   const lifts = strengthExercises(workouts).map((n) => liftSummary(workouts, n, true)).filter((l) => l.history.length > 1);
   const topLift = [...lifts].sort((a, b) => b.changeSinceStartPct - a.changeSinceStartPct)[0];
   const allRuns = runs(workouts.filter((w) => w.date <= today));
@@ -91,7 +92,7 @@ export function trainingInsights(workouts: Workout[], today = DEMO_TODAY): Insig
   const paceGain = avgPace(earlyRuns) - avgPace(recentRuns);
   const best = best5kPace(allRuns);
 
-  const coverage = muscleCoverage(workouts, '4w', today);
+  const coverage = muscleCoverage(muscleWorkouts, '4w', today);
   const low = coverage.filter((m) => m.status === 'significant' || m.status === 'below').sort((a, b) => a.pct - b.pct);
   const weekendLong = workouts.filter((w) => w.date > addDays(today, -28) && weekdayIndex(w.date) === 4 && w.type === 'Running').length;
 

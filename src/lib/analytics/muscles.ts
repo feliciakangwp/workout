@@ -7,6 +7,9 @@ import type { ExerciseEntry, MuscleGroup, Workout } from '../../data/types';
 import { sortByDate, workoutsBetween } from './common';
 import { liftHistory, liftStrength } from './strength';
 
+/** Set counts are shown to one decimal place. */
+const r1 = (n: number) => Math.round(n * 10) / 10;
+
 export type CoverageStatus = 'within' | 'below' | 'significant' | 'nodata';
 
 export const COVERAGE_META: Record<CoverageStatus, { label: string; color: string; soft: string; text: string }> = {
@@ -174,18 +177,18 @@ export function muscleDetail(workouts: Workout[], muscle: MuscleGroup, today = D
 
   const weekly: MuscleDetail['weekly'] = [];
   for (let w = startOfWeek(DATA_START); w <= today; w = addDays(w, 7)) {
-    weekly.push({ week: w, sets: setCredits(workoutsBetween(workouts, w, addDays(w, 6)))[muscle], target: info.weeklyTargetSets });
+    weekly.push({ week: w, sets: r1(setCredits(workoutsBetween(workouts, w, addDays(w, 6)))[muscle]), target: info.weeklyTargetSets });
   }
 
   return {
     id: muscle,
     label: info.label,
     target: info.weeklyTargetSets,
-    setsThisWeek: setCredits(last7)[muscle],
+    setsThisWeek: r1(setCredits(last7)[muscle]),
     avgWeeklySets: Math.round((setCredits(last28)[muscle] / 4) * 10) / 10,
     lastTrained: hits[hits.length - 1]?.date,
     sessionsPerWeek: Math.round((last28.filter((w) => hitsMuscle(w, muscle)).length / 4) * 10) / 10,
-    exercises: [...exMap.values()].sort((a, b) => b.sets - a.sets),
+    exercises: [...exMap.values()].map((e) => ({ ...e, sets: r1(e.sets) })).sort((a, b) => b.sets - a.sets),
     progression,
     weekly,
   };
