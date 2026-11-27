@@ -1,13 +1,13 @@
 import { Award, CalendarClock, History, Radar as RadarIcon, Timer, Trophy, Zap } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { CartesianGrid, Line, LineChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Card, CardHeader, CollapsibleCard, DemoBadge, EmptyState, Legend, MiniStat, PageHeader, StatCard, TrendBadge } from '../components/ui';
+import { Card, CardHeader, CollapsibleCard, DemoBadge, EmptyState, Legend, MiniStat, PageHeader, Segmented, StatCard, TrendBadge } from '../components/ui';
 import { useData } from '../context/DataContext';
-import { STATION_BY_ID, stationSpec } from '../data/stations';
+import { STATION_BY_ID, stationSpec, stationWeight } from '../data/stations';
 import { RacePlan } from '../components/RacePlan';
 import { RaceAnalysis } from '../components/RaceAnalysis';
 import { RaceEstimateCard, SimAnalysisCard } from '../components/SimAnalysis';
-import type { StationId } from '../data/types';
+import type { Division, StationId, WeightCategory } from '../data/types';
 import { isHyrox, raceDivision, stationSummaries, upcomingRaces } from '../lib/analytics';
 import { diffDays, fmtLong, fmtShort } from '../lib/dates';
 import { fmtTime } from '../lib/format';
@@ -29,13 +29,21 @@ export function HyroxPerformance() {
   const { workouts, goals, today } = useData();
   const nextComp = upcomingRaces(goals, today).find(isHyrox);
   // Engine station work counts at this division's race weights.
-  const division = nextComp ? raceDivision(nextComp, goals.athleteSex) : { sex: goals.athleteSex, category: 'open' as const };
-  const summaries = useMemo(() => stationSummaries(workouts, division), [workouts, division.sex, division.category]);
+  const raceDiv = nextComp ? raceDivision(nextComp, goals.athleteSex) : { sex: goals.athleteSex, category: 'open' as const };
+  // Open and Pro are timed separately (Pro stations are heavier); starts on the next race's category.
+  const [category, setCategory] = useState<WeightCategory>(raceDiv.category);
+  const division = { sex: raceDiv.sex, category };
+  const otherCategory: WeightCategory = category === 'pro' ? 'open' : 'pro';
+  const summaries = useMemo(() => stationSummaries(workouts, division), [workouts, division.sex, category]);
+  const otherSummaries = useMemo(() => stationSummaries(workouts, { sex: division.sex, category: otherCategory }), [workouts, division.sex, otherCategory]);
+  const catLabel = (c: WeightCategory) => (c === 'pro' ? 'Pro' : 'Open');
   const weakest = [...summaries].filter((s) => s.latest).sort((a, b) => a.latest!.score - b.latest!.score)[0];
   const [selected, setSelected] = useState<StationId>(weakest?.id ?? 'skierg');
   const sel = summaries.find((s) => s.id === selected)!;
   const info = STATION_BY_ID[selected];
 
+  // The other category's PB, for weighted stations only (the rest are the same in both).
+  const otherBest = (id: StationId) => (isWeighted(id, division.sex) ? otherSummaries.find((o) => o.id === id)?.best?.timeSec : undefined);
   const withData = summaries.filter((s) => s.latest);
   const totalLatest = withData.reduce((a, s) => a + s.latest!.timeSec, 0);
   const totalFirst = withData.reduce((a, s) => a + s.first!.timeSec, 0);
@@ -58,7 +66,7 @@ export function HyroxPerformance() {
           id="station-performance"
           icon={RadarIcon}
           title="Station performance"
-          subtitle="Every station from your sims, station practice and HYROX Engine station work at race weight"
+          subtitle={`${catLabel(category)} weights · every station from your sims, station practice and HYROX Engine station work`}
           summary={
             <div className="grid grid-cols-3 gap-2">
               <MiniStat label="Station time (latest)" value={withData.length ? fmtTime(totalLatest) : '—'} />
@@ -68,6 +76,12 @@ export function HyroxPerformance() {
           }
         >
           <div className="p-4 sm:p-5">
+            <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <Segmented<WeightCategory> size="md" value={category} onChange={setCategory} options={[{ value: 'open', label: 'Open' }, { value: 'pro', label: 'Pro' }]} />
+              <p className="min-w-0 flex-1 text-xs text-slate-500">
+                {catLabel(category)} weights only for sleds, farmer's carry, lunges and wall balls. SkiErg, row and burpee broad jumps are the same in both.
+              </p>
+            </div>
             <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
               <StatCard icon={Timer} label="Total station time (latest)" value={fmtTime(totalLatest)} comparison={`${fmtTime(totalFirst)} at block start · target ${fmtTime(totalTarget)}`} delta={totalFirst - totalLatest} deltaLabel={`−${fmtTime(Math.max(0, totalFirst - totalLatest))}`} />
               <StatCard icon={Zap} label="Average improvement" value={`${(withData.reduce((a, s) => a + s.improvementPct, 0) / (withData.length || 1)).toFixed(1)}%`} comparison="faster than first recorded attempt" accent="emerald" />
@@ -125,7 +139,12 @@ export function HyroxPerformance() {
                   action={sel.best && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-200">PB {fmtTime(sel.best.timeSec)}</span>}
                 />
                 {sel.history.length === 0 ? (
-                  <div className="p-5"><EmptyState title="No attempts recorded" text="Add a HYROX workout with station times, or HYROX Engine station work with its distance (or reps), time and race weight." /></div>
+                  <div className="p-5">
+                    <EmptyState title={`No ${catLabel(category)} attempts recorded`} text={`Add a HYROX workout in ${catLabel(category)}, or HYROX Engine station work with its distance (or reps), time and ${catLabel(category)} weight.`} />
+                    {otherSummaries.find((o) => o.id === selected)?.best && (
+                      <p className="mt-2 text-center text-xs text-slate-500">You have {catLabel(otherCategory)} attempts: <button className="font-medium text-blue-700 underline" onClick={() => setCategory(otherCategory)}>switch to {catLabel(otherCategory)}</button></p>
+                    )}
+                  </div>
                 ) : (
                   <>
                     <div className="h-56 p-3 sm:h-64 sm:p-5">
@@ -162,8 +181,9 @@ export function HyroxPerformance() {
                       <Mini label="Latest" value={fmtTime(sel.latest!.timeSec)} sub={fmtShort(sel.latest!.date)} />
                       <Mini label="Previous" value={sel.previous ? fmtTime(sel.previous.timeSec) : '—'} sub={sel.previous ? fmtShort(sel.previous.date) : ''} />
                       <Mini label="Personal best" value={fmtTime(sel.best!.timeSec)} sub={fmtShort(sel.best!.date)} />
-                      <Mini label={info.derived?.label ?? 'Score'} value={info.derived ? info.derived.compute(sel.latest!.timeSec) : String(sel.latest!.score)} sub={`${sel.improvementPct.toFixed(1)}% faster than first`} />
+                      <Mini label={info.derived?.label ?? 'Score'} value={info.derived ? info.derived.compute(sel.latest!.timeSec) : String(sel.latest!.score)} sub={sel.history.length > 1 ? `${vsFirst(sel.improvementPct)} than first` : 'first attempt'} />
                     </div>
+                    <CategoryDiff id={selected} mine={sel.best?.timeSec} other={otherSummaries.find((o) => o.id === selected)?.best?.timeSec} category={category} />
                   </>
                 )}
               </Card>
@@ -199,7 +219,10 @@ export function HyroxPerformance() {
                           <span>PB {fmtTime(s.best!.timeSec)}</span>
                           <span>Score {s.latest.score}</span>
                         </div>
-                        <p className="mt-1 text-xs font-medium text-emerald-600">{s.improvementPct.toFixed(1)}% faster since first attempt</p>
+                        {s.history.length > 1 && <p className={`mt-1 text-xs font-medium ${s.improvementPct >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>{vsFirst(s.improvementPct)} since first attempt</p>}
+                        {otherBest(s.id) !== undefined && s.best && (
+                          <p className="mt-0.5 text-[11px] text-slate-500">{catLabel(otherCategory)} PB {fmtTime(otherBest(s.id)!)} ({signedSec(otherBest(s.id)! - s.best.timeSec)})</p>
+                        )}
                       </>
                     ) : (
                       <p className="mt-3 text-sm text-slate-500">No attempts yet</p>
@@ -221,6 +244,26 @@ function Mini({ label, value, sub }: { label: string; value: string; sub?: strin
       <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</p>
       <p className="mt-0.5 text-base font-semibold text-slate-900">{value}</p>
       {sub && <p className="text-xs text-slate-500">{sub}</p>}
+    </div>
+  );
+}
+
+const isWeighted = (id: StationId, sex: Division['sex']) => !!stationWeight(id, { sex, category: 'open' });
+const vsFirst = (pct: number) => `${Math.abs(pct).toFixed(1)}% ${pct >= 0 ? 'faster' : 'slower'}`;
+const signedSec = (d: number) => `${d >= 0 ? '+' : '−'}${fmtTime(Math.abs(d))}`;
+
+/** Open vs Pro PB for a weighted station, and the gap between them. */
+function CategoryDiff({ id, mine, other, category }: { id: StationId; mine?: number; other?: number; category: WeightCategory }) {
+  const { goals } = useData();
+  if (!isWeighted(id, goals.athleteSex) || (!mine && !other)) return null;
+  const open = category === 'open' ? mine : other;
+  const pro = category === 'pro' ? mine : other;
+  return (
+    <div className="mx-5 mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-slate-50 px-3 py-2.5 text-xs text-slate-600">
+      <span className="font-semibold text-slate-800">Open vs Pro</span>
+      <span>Open PB <b className="font-semibold text-slate-900">{open ? fmtTime(open) : '—'}</b></span>
+      <span>Pro PB <b className="font-semibold text-slate-900">{pro ? fmtTime(pro) : '—'}</b></span>
+      {open && pro ? <span>Pro takes <b className="font-semibold text-slate-900">{signedSec(pro - open)}</b> ({Math.round(((pro - open) / open) * 100)}%)</span> : <span className="text-slate-500">log both to see the difference</span>}
     </div>
   );
 }

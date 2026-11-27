@@ -27,19 +27,23 @@ export const stationScore = (id: StationId, timeSec: number) =>
   Math.min(120, Math.round((STATION_BY_ID[id].targetSec / timeSec) * 100));
 
 /**
- * Every timed attempt at a station, as a full-station time. Sims count as logged. HYROX
- * Engine station work counts when complete: the distance (or wall ball reps) and its time,
- * and for weighted stations at least the race weight of `division`; its time is scaled to
- * the full station like a part sim.
+ * Every timed attempt at a station in `division`'s category, as a full-station time. Sims
+ * count in their own category. HYROX Engine station work counts when complete: the distance
+ * (or wall ball reps) and its time, at Open weight (Open) or Pro weight (Pro); its time is
+ * scaled to the full station like a part sim. Stations without a weight count in both.
  */
 export function stationHistory(workouts: Workout[], id: StationId, division: Division): StationAttempt[] {
   const st = STATION_BY_ID[id];
   // Logged weights are the total load, so the carry is compared with both kettlebells.
-  const raceKg = stationLoadKg(id, division);
+  const openKg = stationLoadKg(id, { sex: division.sex, category: 'open' });
+  const proKg = stationLoadKg(id, { sex: division.sex, category: 'pro' });
+  // Weighted stations are timed per category (Pro is heavier); SkiErg, row and burpees are the same for both.
+  const weighted = !!openKg;
   const out: StationAttempt[] = [];
   for (const w of workouts) {
+    const simCategory = w.hyrox?.division?.category ?? 'open';
     for (const s of w.stations ?? [])
-      if (s.station === id) {
+      if (s.station === id && (!weighted || simCategory === division.category)) {
         const fraction = s.fraction ?? 1;
         const timeSec = Math.round(s.timeSec / fraction);
         out.push({ date: w.date, workoutId: w.id, timeSec, rawSec: s.timeSec, fraction, score: stationScore(id, timeSec), source: 'sim' });
@@ -48,7 +52,13 @@ export function stationHistory(workouts: Workout[], id: StationId, division: Div
     for (const e of w.exercises) {
       if (!STATION_EXERCISES[id].includes(e.name) || !e.durationSec) continue;
       const amount = st.unit === 'm' ? e.distanceM : e.reps;
-      if (!amount || (raceKg && !((e.weightKg ?? 0) >= raceKg))) continue;
+      if (!amount) continue;
+      if (weighted) {
+        // Each attempt counts in one category: Pro at Pro weight or more, Open at Open weight up to Pro.
+        const kg = e.weightKg ?? 0;
+        const category = proKg && kg >= proKg ? 'pro' : kg >= openKg! ? 'open' : undefined;
+        if (category !== division.category) continue;
+      }
       const fraction = amount / st.amount;
       if (fraction < MIN_FRACTION) continue;
       const timeSec = Math.round(e.durationSec / fraction);
